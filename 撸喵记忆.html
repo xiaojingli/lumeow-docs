@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Memory Floor Table</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #171a22;
+      --panel-2: #1d2230;
+      --border: rgba(255,255,255,.08);
+      --text: #eef2ff;
+      --muted: #9aa4c3;
+      --short: #6e8cff;
+      --long: #ff476d;
+      --active-row: rgba(110,140,255,.08);
+      --active-row-border: rgba(110,140,255,.35);
+      --btn: rgba(255,255,255,.06);
+      --btn-hover: rgba(255,255,255,.12);
+      --shadow: 0 18px 50px rgba(0,0,0,.35);
+      --edge: rgba(255,255,255,.15);
+      --edge-active: rgba(128,150,255,.96);
+      --branch-node: rgba(255,255,255,.04);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at top left, rgba(110,140,255,.16), transparent 30%),
+        radial-gradient(circle at top right, rgba(255,71,109,.10), transparent 28%),
+        linear-gradient(180deg, #0d0f14, #12151d 45%, #10131a);
+      padding: 28px;
+    }
+
+    .app {
+      width: min(1100px, 100%);
+      margin: 0 auto;
+      display: grid;
+      gap: 18px;
+    }
+
+    .hero,
+    .toolbar,
+    .branch-panel,
+    .status-card,
+    .table-wrap {
+      background: rgba(23, 26, 34, .88);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+
+    .hero {
+      border-radius: 24px;
+      padding: 22px;
+    }
+
+    .title-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--short), var(--long));
+      box-shadow: 0 0 22px rgba(110,140,255,.3);
+      flex: 0 0 auto;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(24px, 4vw, 34px);
+      letter-spacing: -.03em;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.75;
+      font-size: 14px;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      border-radius: 20px;
+      padding: 14px;
+    }
+
+    .toolbar-label {
+      color: var(--muted);
+      font-size: 13px;
+      margin-right: 4px;
+    }
+
+    .chain-btn {
+      border: 1px solid var(--border);
+      background: var(--btn);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 10px 14px;
+      cursor: pointer;
+      font-weight: 700;
+      transition: .18s ease;
+    }
+
+    .chain-btn:hover {
+      background: var(--btn-hover);
+      transform: translateY(-1px);
+    }
+
+    .chain-btn.active {
+      background: linear-gradient(135deg, rgba(110,140,255,.95), rgba(161,116,255,.9));
+      border-color: rgba(255,255,255,.18);
+      box-shadow: 0 8px 24px rgba(110,140,255,.24);
+    }
+
+    .branch-panel {
+      border-radius: 20px;
+      overflow: hidden;
+    }
+
+    .branch-head {
+      padding: 14px 18px 10px;
+      border-bottom: 1px solid rgba(255,255,255,.06);
+      background: linear-gradient(90deg, rgba(110,140,255,.10), rgba(255,71,109,.045));
+    }
+
+    .branch-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .branch-desc {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.65;
+    }
+
+    .branch-scroll {
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 14px;
+    }
+
+    .branch-map {
+      position: relative;
+      min-width: 980px;
+      height: 290px;
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,.05);
+      background:
+        radial-gradient(circle at 12% 50%, rgba(110,140,255,.12), transparent 24%),
+        linear-gradient(180deg, rgba(255,255,255,.025), rgba(255,255,255,.01)),
+        rgba(9, 12, 20, .34);
+    }
+
+    .branch-edges {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      pointer-events: none;
+    }
+
+    .branch-edge {
+      fill: none;
+      stroke: var(--edge);
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      opacity: .5;
+      transition: .2s ease;
+    }
+
+    .branch-edge.active {
+      stroke: var(--edge-active);
+      stroke-width: 3;
+      opacity: 1;
+      filter: drop-shadow(0 0 8px rgba(110,140,255,.45));
+    }
+
+    .branch-node {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 92px;
+      min-height: 66px;
+      padding: 8px;
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,.08);
+      background: var(--branch-node);
+      display: grid;
+      place-items: center;
+      text-align: center;
+      transition: .18s ease;
+      backdrop-filter: blur(8px);
+    }
+
+    .branch-node.inactive {
+      opacity: .3;
+      filter: saturate(.75);
+    }
+
+    .branch-node.active {
+      opacity: 1;
+      background: linear-gradient(180deg, rgba(110,140,255,.18), rgba(255,255,255,.045));
+      border-color: rgba(255,255,255,.16);
+      box-shadow: 0 10px 24px rgba(110,140,255,.13);
+      transform: translate(-50%, -50%) translateY(-1px);
+    }
+
+    .branch-node.root.active {
+      background: linear-gradient(180deg, rgba(255,71,109,.18), rgba(110,140,255,.10));
+    }
+
+    .branch-node-letter {
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      min-width: 34px;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 999px;
+      background: rgba(110,140,255,.17);
+      border: 1px solid rgba(255,255,255,.08);
+      color: #fff;
+      font-size: 12px;
+      line-height: 1;
+      font-weight: 800;
+    }
+
+    .branch-node.root .branch-node-letter {
+      background: rgba(255,71,109,.18);
+    }
+
+    .branch-node-floor {
+      margin-top: 5px;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1.15;
+    }
+
+    .branch-node-floor small {
+      display: block;
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .status-card {
+      border-radius: 20px;
+      padding: 16px 18px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.7;
+    }
+
+    .status-card b { color: #fff; }
+
+    .table-wrap {
+      overflow: auto;
+      border-radius: 24px;
+      max-height: 1680px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 760px;
+    }
+
+    thead th {
+      background: rgba(255,255,255,.03);
+      backdrop-filter: blur(12px);
+      color: #dfe6ff;
+      text-align: left;
+      font-size: 13px;
+      letter-spacing: .02em;
+      font-weight: 800;
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+
+    tbody td {
+      padding: 16px 18px;
+      border-bottom: 1px solid rgba(255,255,255,.06);
+      vertical-align: top;
+    }
+
+    tbody tr:last-child td { border-bottom: none; }
+
+    tbody tr.active-row {
+      background: var(--active-row);
+      box-shadow: inset 3px 0 0 var(--active-row-border);
+    }
+
+    .floor-cell {
+      width: 120px;
+      white-space: nowrap;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .floor-sub {
+      display: block;
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      white-space: normal;
+      line-height: 1.5;
+    }
+
+    .memory-node-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      min-height: 44px;
+    }
+
+    .empty {
+      color: rgba(154,164,195,.65);
+      font-size: 13px;
+    }
+
+    .memory-node {
+      border-radius: 16px;
+      padding: 11px 12px;
+      border: 1px solid rgba(255,255,255,.08);
+      background: rgba(255,255,255,.03);
+      transition: .18s ease;
+    }
+
+    .memory-node.inactive {
+      opacity: .38;
+      filter: saturate(.78);
+    }
+
+    .memory-node.active {
+      opacity: 1;
+      border-color: rgba(255,255,255,.16);
+      background: linear-gradient(180deg, rgba(110,140,255,.12), rgba(255,255,255,.035));
+      box-shadow: 0 10px 24px rgba(110,140,255,.12);
+      transform: translateY(-1px);
+    }
+
+    .memory-node-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 9px;
+    }
+
+    .memory-node-title {
+      font-size: 14px;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .memory-node-badge {
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(255,255,255,.05);
+      border: 1px solid rgba(255,255,255,.06);
+      border-radius: 999px;
+      padding: 4px 8px;
+      white-space: nowrap;
+    }
+
+    .memory-lines {
+      display: grid;
+      gap: 7px;
+    }
+
+    .memory-line {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      line-height: 1.45;
+      font-size: 13px;
+      color: #dfe6ff;
+    }
+
+    .memory-label {
+      flex: 0 0 auto;
+      font-weight: 800;
+      border-radius: 999px;
+      padding: 3px 8px;
+      font-size: 11px;
+      line-height: 1.2;
+      margin-top: 1px;
+    }
+
+    .memory-label.short {
+      color: #fff;
+      background: rgba(110,140,255,.9);
+    }
+
+    .memory-label.long {
+      color: #fff;
+      background: rgba(255,71,109,.9);
+    }
+
+    .memory-value {
+      color: #e8edff;
+      word-break: break-word;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 2px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: currentColor;
+    }
+
+    .legend-item.short { color: var(--short); }
+    .legend-item.long { color: var(--long); }
+
+    @media (max-width: 720px) {
+      body { padding: 14px; }
+      .hero, .toolbar, .branch-panel, .status-card, .table-wrap { border-radius: 18px; }
+      .table-wrap { max-height: none; }
+      table { min-width: 0; }
+      thead th, tbody td { padding: 14px; }
+      .floor-cell { width: 96px; }
+      .memory-node-list { grid-template-columns: 1fr; }
+      .branch-scroll { padding: 12px 10px 10px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="hero">
+      <div class="title-row">
+        <div class="logo"></div>
+        <h1>Lumeow记忆结构</h1>
+      </div>
+      <p class="subtitle">
+        Lumeow 的长/短期记忆，每次生成都独立存档，不会被未来的更新覆盖。自动跟随当前激活的消息链分支切换。<br/>
+        所有长短记忆节点都支持编辑、单独修复重新生成。哪怕出了一两个消息链剧情玩儿坏了,也可以随时从还好的任何位置开分支挽救。<br/>
+        可以试着模拟切换下面消息链分支，查看效果示例。
+      </p>
+    </section>
+
+    <section class="toolbar">
+      <span class="toolbar-label">切换激活链路：</span>
+      <button class="chain-btn active" data-chain="lineA">线路A</button>
+      <button class="chain-btn" data-chain="lineB">线路B</button>
+      <button class="chain-btn" data-chain="lineC">线路C</button>
+      <button class="chain-btn" data-chain="lineD">线路D</button>
+    </section>
+
+    <section class="branch-panel">
+      <div class="branch-head">
+        <h2 class="branch-title">消息链分支示意图图</h2>
+        <p class="branch-desc">
+          线路A / 线路B / 线路C / 线路D： 从根源消息开始；25 层分裂出 A / D，33 层分裂出 A / B，60 层分裂出 A / C。切换上方线路后，查看记忆变化。
+        </p>
+      </div>
+      <div class="branch-scroll">
+        <div class="branch-map" id="branchMap">
+          <svg class="branch-edges" id="branchEdges" viewBox="0 0 980 290" preserveAspectRatio="none"></svg>
+        </div>
+      </div>
+    </section>
+
+    <section class="status-card">
+      <div id="summaryText"><b>当前激活链路：</b>线路A。高亮显示线路A实际会注入的记忆节点。</div>
+      <div class="legend" style="margin-top:10px;">
+        <span class="legend-item short"><i class="legend-dot"></i>短期记忆</span>
+        <span class="legend-item long"><i class="legend-dot"></i>长期记忆</span>
+      </div>
+    </section>
+
+    <section class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:120px;">楼层</th>
+            <th>长 / 短期记忆节点</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    const floors = [
+      {
+        floor: 30,
+        nodes: [
+          { chain: 'lineA', title: '线路A', anchor: '消息节点 A30', short: '1-30', long: null },
+          { chain: 'lineD', title: '线路D', anchor: '消息节点 D30', short: '1-30D', long: null }
+        ]
+      },
+      {
+        floor: 60,
+        nodes: [
+          { chain: 'lineA', title: '线路A', anchor: '消息节点 A60', short: '30-60', long: null },
+          { chain: 'lineB', title: '线路B', anchor: '消息节点 B60', short: '30-60B', long: null },
+          { chain: 'lineD', title: '线路D', anchor: '消息节点 D60', short: '30-60D', long: null }
+        ]
+      },
+      {
+        floor: 65,
+        nodes: [
+          { chain: 'lineC', title: '线路C', anchor: '消息节点 C65', short: '60-65C', long: null }
+        ]
+      },
+      {
+        floor: 90,
+        nodes: [
+          { chain: 'lineA', title: '线路A', anchor: '消息节点 A90', short: '60-90', long: '1-90' },
+          { chain: 'lineB', title: '线路B', anchor: '消息节点 B90', short: '60-90B', long: '1-90B' },
+          { chain: 'lineC', title: '线路C', anchor: '消息节点 C90', short: '65-90C', long: '1-90C' },
+          { chain: 'lineD', title: '线路D', anchor: '消息节点 D90', short: '60-90D', long: '1-90D' }
+        ]
+      },
+      {
+        floor: 120,
+        nodes: [
+          { chain: 'lineA', title: '线路A', anchor: '消息节点 A120', short: '90-120', long: null },
+          { chain: 'lineB', title: '线路B', anchor: '消息节点 B120', short: '90-120B', long: null }
+        ]
+      },
+      {
+        floor: 150,
+        nodes: [
+          { chain: 'lineA', title: '线路A', anchor: '消息节点 A150', short: '120-150', long: null }
+        ]
+      },
+      {
+        floor: 180,
+        nodes: [
+          { chain: 'lineA', title: '线路A', anchor: '消息节点 A180', short: '150-180', long: '1-180' }
+        ]
+      },
+      {
+        floor: 210,
+        nodes: [
+          { chain: 'lineA', title: '线路A', anchor: '消息节点 A210', short: '180-210', long: null }
+        ]
+      }
+    ];
+
+    const chainMeta = {
+      lineA: {
+        name: '线路A',
+        summary: '当前激活链路：线路A。210 层。激活的长/短记忆高亮展示。',
+        activeAnchors: [
+          '消息节点 A30',
+          '消息节点 A60',
+          '消息节点 A90',
+          '消息节点 A120',
+          '消息节点 A150',
+          '消息节点 A180',
+          '消息节点 A210'
+        ],
+        pathIds: ['ROOT1', 'A25', 'A33', 'A60G', 'A210G']
+      },
+      lineB: {
+        name: '线路B',
+        summary: '当前激活链路：线路B。在 33 层分支进入线路B。',
+        activeAnchors: ['消息节点 A30', '消息节点 B60', '消息节点 B90', '消息节点 B120'],
+        pathIds: ['ROOT1', 'A25', 'B33', 'B120G']
+      },
+      lineC: {
+        name: '线路C',
+        summary: '当前激活链路：线路C。在 60 层分支进入线路C。',
+        activeAnchors: ['消息节点 A30', '消息节点 A60', '消息节点 C65', '消息节点 C90'],
+        pathIds: ['ROOT1', 'A25', 'A33', 'C60', 'C90G']
+      },
+      lineD: {
+        name: '线路D',
+        summary: '当前激活链路：线路D。在 25 层分支进入线路D。',
+        activeAnchors: ['消息节点 D30', '消息节点 D60', '消息节点 D90'],
+        pathIds: ['ROOT1', 'D25', 'D90G']
+      }
+    };
+
+    const branchGraph = {
+      nodes: [
+        { id: 'ROOT1', line: 'Root', floor: 1, x: 82, y: 145, root: true },
+
+        { id: 'A25', line: 'A', floor: 25, x: 235, y: 82 },
+        { id: 'D25', line: 'D', floor: 25, x: 235, y: 208 },
+
+        { id: 'A33', line: 'A', floor: 33, x: 410, y: 68 },
+        { id: 'B33', line: 'B', floor: 33, x: 410, y: 148 },
+
+        { id: 'A60G', line: 'A', floor: 60, x: 585, y: 68 },
+        { id: 'C60', line: 'C', floor: 60, x: 585, y: 230 },
+
+        { id: 'A210G', line: 'A', floor: 210, x: 870, y: 68 },
+        { id: 'B120G', line: 'B', floor: 120, x: 690, y: 148 },
+        { id: 'C90G', line: 'C', floor: 90, x: 760, y: 230 },
+        { id: 'D90G', line: 'D', floor: 90, x: 470, y: 208 }
+      ],
+      edges: [
+        ['ROOT1', 'A25'],
+        ['ROOT1', 'D25'],
+
+        ['A25', 'A33'],
+        ['A25', 'B33'],
+
+        ['A33', 'A60G'],
+        ['A33', 'C60'],
+
+        ['A60G', 'A210G'],
+        ['B33', 'B120G'],
+        ['C60', 'C90G'],
+        ['D25', 'D90G']
+      ]
+    };
+
+    let currentChain = 'lineA';
+
+    const tableBody = document.getElementById('tableBody');
+    const summaryText = document.getElementById('summaryText');
+    const chainButtons = document.querySelectorAll('.chain-btn');
+    const branchMap = document.getElementById('branchMap');
+    const branchEdges = document.getElementById('branchEdges');
+
+    function isActiveNode(anchor) {
+      return chainMeta[currentChain].activeAnchors.includes(anchor);
+    }
+
+    function getActiveEdgeSet() {
+      const ids = chainMeta[currentChain].pathIds;
+      const set = new Set();
+      for (let i = 0; i < ids.length - 1; i++) {
+        set.add(`${ids[i]}__${ids[i + 1]}`);
+      }
+      return set;
+    }
+
+    function renderBranchMap() {
+      branchEdges.innerHTML = '';
+      branchMap.querySelectorAll('.branch-node').forEach(el => el.remove());
+
+      const nodeMap = Object.fromEntries(branchGraph.nodes.map(node => [node.id, node]));
+      const activeNodeSet = new Set(chainMeta[currentChain].pathIds);
+      const activeEdgeSet = getActiveEdgeSet();
+
+      branchGraph.edges.forEach(([from, to]) => {
+        const a = nodeMap[from];
+        const b = nodeMap[to];
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        const dx = Math.abs(b.x - a.x);
+        const curve = Math.max(42, dx * 0.42);
+        const d = `M ${a.x} ${a.y} C ${a.x + curve} ${a.y}, ${b.x - curve} ${b.y}, ${b.x} ${b.y}`;
+
+        path.setAttribute('d', d);
+        path.setAttribute('class', activeEdgeSet.has(`${from}__${to}`) ? 'branch-edge active' : 'branch-edge');
+        branchEdges.appendChild(path);
+      });
+
+      branchGraph.nodes.forEach(node => {
+        const el = document.createElement('div');
+        el.className = `branch-node ${node.root ? 'root' : ''} ${activeNodeSet.has(node.id) ? 'active' : 'inactive'}`;
+        el.style.left = `${node.x}px`;
+        el.style.top = `${node.y}px`;
+        el.innerHTML = `
+          <div>
+            <div class="branch-node-letter">${node.line}</div>
+            <div class="branch-node-floor">
+              ${node.floor}
+              <small>层</small>
+            </div>
+          </div>
+        `;
+        branchMap.appendChild(el);
+      });
+    }
+
+    function renderMemoryNodes(nodes) {
+      if (!nodes.length) {
+        return `<span class="empty">—</span>`;
+      }
+
+      return `
+        <div class="memory-node-list">
+          ${nodes.map(node => `
+            <div class="memory-node ${isActiveNode(node.anchor) ? 'active' : 'inactive'}">
+              <div class="memory-node-head">
+                <div class="memory-node-title">${node.title}</div>
+                <div class="memory-node-badge">${node.anchor}</div>
+              </div>
+
+              <div class="memory-lines">
+                <div class="memory-line">
+                  <span class="memory-label short">短期</span>
+                  <span class="memory-value">${node.short}</span>
+                </div>
+
+                ${node.long ? `
+                  <div class="memory-line">
+                    <span class="memory-label long">长期</span>
+                    <span class="memory-value">${node.long}</span>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function getFloorSubText(floor) {
+      if (floor % 90 === 0) return '短期 + 长期触发点';
+      if (floor % 30 === 0) return '短期记忆触发点';
+      return '分支记忆节点';
+    }
+
+    function renderTable() {
+      tableBody.innerHTML = floors.map(row => {
+        const rowActive = row.nodes.some(node => isActiveNode(node.anchor));
+
+        return `
+          <tr class="${rowActive ? 'active-row' : ''}">
+            <td class="floor-cell">
+              楼层 ${row.floor}
+              <span class="floor-sub">${getFloorSubText(row.floor)}</span>
+            </td>
+            <td>${renderMemoryNodes(row.nodes)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderSummary() {
+      summaryText.innerHTML = `<b>${chainMeta[currentChain].summary}</b>`;
+    }
+
+    function setChain(chain) {
+      currentChain = chain;
+      chainButtons.forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.chain === chain);
+      });
+      renderSummary();
+      renderBranchMap();
+      renderTable();
+    }
+
+    chainButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        setChain(btn.dataset.chain);
+      });
+    });
+
+    setChain('lineA');
+  </script>
+</body>
+</html>
